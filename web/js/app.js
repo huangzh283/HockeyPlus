@@ -44,7 +44,7 @@ class App {
         join: $('screen-join'), connecting: $('screen-connecting'),
       },
       app: $('app'),
-      modals: { paused: $('modal-pause'), over: $('modal-over'), notice: $('modal-notice') },
+      modals: { paused: $('modal-pause'), over: $('modal-over'), notice: $('modal-notice'), quickStart: $('modal-quick-start') },
       muteBtn: $('mute-btn'), fullscreenBtn: $('fullscreen-btn'), renderModeBtn: $('render-mode-btn'), touchControls: $('touch-controls'), touchMute: document.querySelector('.touch-mute'),
       touchHint: $('touch-mode-hint'),
       toast: $('toast'),
@@ -133,6 +133,12 @@ class App {
     this.matchStatus = '';
     this.matchNotice = null;
     this.matchElapsed = 0;
+    // Quick-start tutorial: shown once (first match), then gated by localStorage.
+    this.quickStartStep = 0;
+    this.quickStartDone = false;
+    try {
+      this.quickStartDone = localStorage.getItem('hockeyplus-quick-start-done') === '1';
+    } catch (err) { /* private mode */ }
     this.rematchClicked = false;
     this.lastRematchSend = 0;
     this.lastSentInput = null;
@@ -247,6 +253,7 @@ class App {
   menuBack() {
     if (this.modal === 'paused') { this.setMenuNavMode(true); this.requestPause(false); return true; }
     if (this.modal === 'over' || this.modal === 'notice') { this.setMenuNavMode(true); this.leaveMatchToMenu(); return true; }
+    if (this.modal === 'quickStart') { this.setMenuNavMode(true); this.completeQuickStart(); return true; }
     if (this.screen === 'match') return false;
     if (this.screen === 'menu') return false;
     this.setMenuNavMode(true);
@@ -535,6 +542,8 @@ class App {
       case 'mute': this.toggleMute(); break;
       case 'fullscreen': this.toggleFullscreen(); break;
       case 'render_mode': this._toggleRenderMode3D(); break;
+      case 'quick_start_next': this.nextQuickStartStep(); break;
+      case 'quick_start_skip': this.completeQuickStart(); break;
       default: break;
     }
   }
@@ -560,6 +569,7 @@ class App {
     this.cpu.reset();
     this.hideModalsDom();
     this.showScreen('match');
+    this.maybeShowQuickStart();
     this.resetTouchMode();
     this.blurActive();
   }
@@ -1127,6 +1137,7 @@ class App {
     this.cpu.reset();
     this.hideModalsDom();
     this.showScreen('match');
+    this.maybeShowQuickStart();
     this.resetTouchMode();
     this.blurActive();
     this.setHeldClear();
@@ -1254,6 +1265,7 @@ class App {
     this.padBuffPrev = [false, false];
     this.hideModalsDom();
     this.showScreen('match');
+    this.maybeShowQuickStart();
     this.resetTouchMode();
     this.blurActive();
     this.setHeldClear();
@@ -1958,6 +1970,9 @@ class App {
   }
 
   syncModal(state) {
+    // The quick-start modal is driven by user action, not by match state.
+    if (this.modal === 'quickStart') return;
+
     let want = null;
     if (this.matchNotice) want = 'notice';
     else if (state && state.phase === 'over') want = 'over';
@@ -1982,6 +1997,67 @@ class App {
       this.updateTouchVisibility();
     }
     if (want === 'over') this.updateOverModal(state, false);
+  }
+
+  // -------------------------------------------------------------- quick start
+  // First-match gating: show the tutorial once, then remember in localStorage.
+  maybeShowQuickStart() {
+    if (this.quickStartDone) return;
+    this.showQuickStart();
+  }
+
+  showQuickStart() {
+    this.quickStartStep = 0;
+    this.renderQuickStartStep();
+    this.modal = 'quickStart';
+    this.els.modals.quickStart.classList.remove('hidden');
+    this.setHeldClear();
+    this.blurActive();
+    this.updateTouchVisibility();
+  }
+
+  renderQuickStartStep() {
+    const steps = this.els.modals.quickStart.querySelectorAll('.quick-start-step');
+    steps.forEach((el, i) => {
+      el.classList.toggle('active', i === this.quickStartStep);
+      el.classList.toggle('hidden', i !== this.quickStartStep);
+    });
+    const sub = $('quick-start-sub');
+    if (sub) sub.textContent = this.quickStartStep === 0 ? 'MOVE · 1 OF 3'
+      : this.quickStartStep === 1 ? 'CHARGE & BLAST · 2 OF 3'
+      : 'BUFFS · 3 OF 3';
+    const next = $('quick-start-next');
+    const nextSub = $('quick-start-next-sub');
+    if (next && nextSub) {
+      const last = this.quickStartStep >= steps.length - 1;
+      nextSub.textContent = last ? 'DONE · PLAY' : (this.quickStartStep === 0 ? 'CHARGE & BLAST' : 'USE BUFFS');
+    }
+  }
+
+  nextQuickStartStep() {
+    this.audio.ensure();
+    this.audio.play('click');
+    const steps = this.els.modals.quickStart.querySelectorAll('.quick-start-step');
+    if (this.quickStartStep < steps.length - 1) {
+      this.quickStartStep++;
+      this.renderQuickStartStep();
+    } else {
+      this.completeQuickStart();
+    }
+  }
+
+  completeQuickStart() {
+    this.quickStartDone = true;
+    try { localStorage.setItem('hockeyplus-quick-start-done', '1'); } catch (err) { /* ignore */ }
+    this.hideQuickStart();
+  }
+
+  hideQuickStart() {
+    this.modal = null;
+    this.els.modals.quickStart.classList.add('hidden');
+    this.setHeldClear();
+    this.blurActive();
+    this.updateTouchVisibility();
   }
 
   // -------------------------------------------------------------- gameplay

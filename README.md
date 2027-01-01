@@ -1,11 +1,19 @@
 # HOCKEY+ — Orbital Air Hockey
 
+**Version:** `1.0.0` · **Git tag:** [`v1.0.0`](https://github.com/huangzh283/HockeyPlus/tree/v1.0.0) · [Release notes](RELEASE_NOTES.md)
+
 An outer-space, two-player air hockey game with **two editions**:
 
-- **Browser edition** — zero-install HTML5 Canvas game served by a tiny bundled Python room server. Includes online rooms, a CPU rival, local 2-player and on-screen touch controls.
+- **Browser edition** — zero-install HTML5 Canvas game with an optional perspective Three.js view, served by a tiny bundled Python room server. Includes online rooms, a CPU rival, local 2-player and on-screen touch controls.
 - **Desktop edition** — the original Python/pygame game with LAN host/join launchers, a solo CPU mode (Easy / Normal / Hard) and local 2-player.
 
-Both editions share the same rules, arena geometry, buffs, point of view and look:
+Both editions share gameplay rules, arena geometry and buffs; each has its own renderer.
+
+## Demo
+
+[![HOCKEY+ demo](web/assets/hockeyplus_demo_poster.jpg)](web/assets/hockeyplus_demo.mp4)
+
+▶ [Watch the HOCKEY+ demo](web/assets/hockeyplus_demo.mp4)
 
 - Black space background with twinkling yellow stars.
 - Metal side barriers on the left and right, with blue bolts.
@@ -13,7 +21,7 @@ Both editions share the same rules, arena geometry, buffs, point of view and loo
 - **Online POV:** each player sees their own UFO and goal at the **bottom** of the screen, with their opponent at the top.
 - **Black bombs:** skull squares that appear on each player's side every **40 seconds**; touching one with your own UFO triggers a sudden explosion, covers the UFO in a gray cloud that clears over 2 seconds to reveal it blackened, then after a 1-second buffer gives the opponent the round. **Fog** also rolls over the rink every **50 seconds** for **5 seconds**, making play harder to see.
 - **Buffs:** nine collectible squares that surface on each player's bottom side — **Fast (green)**, **Tiny (purple)**, **Big (orange)**, **Field (blue)**, **Disarm (red)**, **Long (yellow)**, **Slow (pink)**, **Stick (brown)** and **Antidote (teal)**. Collect them with your UFO or strike them with the puck; the last player to touch the puck gets puck-collected buffs, and the arc around the puck switches to their colour. Buffs are **Stored** until you click/tap the STORED row (or press **Q**) to move them to the **Using** slot and activate them. Your UFO **blinks** when its active buff has less than **3 seconds** remaining.
-- Everything is generated in code: no image, font or sound files are needed.
+- Core gameplay visuals and audio are generated in code. Packaged app icons and the optional demo media are in `web/assets/`.
 
 ## Browser edition
 
@@ -114,26 +122,20 @@ Choosing **Local 2 Players** opens a **LINK KEYBOARDS OR CONTROLLERS TO BLUE AND
 
 **Browser YOUR DEVICE picker (CPU / Host / Join)**
 
-### 3D Mode (desktop and browser)
+### 3D Mode
 
-Both the desktop and browser editions support an optional 3D render mode that keeps the game simulation 100% identical to the 2D engine (physics, AI, rules, buffs, hazards, netcode). Only the renderer changes:
-
-**Desktop (PyOpenGL):**
-- Run  — the main menu includes a **3D VIEW · OFF** chip at the top‑right.
-- Press **V** to toggle 2D/3D view during a match.
-- When 3D is active the arena is drawn with a tilted orbital table, rail bolts, a subtle starfield, and the puck/UFOs are rendered in perspective. The 2D HUD (buff cards, score, countdown, goal overlays, fog, modals) is composited on top so all gameplay information remains perfectly readable.
-- The 3D toggle is persisted in  (or ) under the  key.
-- If PyOpenGL is unavailable the app gracefully falls back to 2D and shows a toast: "3D VIEW NEEDS PYOPENGL + OPENGL".
-- Volume steps (±0.1) and mute are also persisted alongside the render mode.
+The browser edition offers an optional perspective 3D view. It changes presentation only: the existing 2D simulation still controls physics, AI, buffs, hazards and online state.
 
 **Browser (Three.js):**
-- Press **V** (or click the 2D/3D toggle button) to switch between 2D and 3D render modes.
-- The 3D mode lazily loads Three.js (v0.188.0) and builds a procedural scene (orbital tilted table, rails/bolts, puck cylinder, red/blue UFO saucers with emissive rims, buff squares with glyphs, black‑bomb skull, fog, explosion cloud, trail/particles, starfield, shadows/lighting). The camera follows each POV with flip support.
-- 2D HUD, help cards, countdown, goal overlays, fog, modals and canvas click handling remain unchanged and are drawn on top of the 3D composite.
-- The render mode is persisted in  as .
-- If Three.js is not available the app falls back to 2D and shows a toast.
+- Press **V** or click the top **2D VIEW / 3D VIEW** button during a match. The choice is saved in browser local storage as `hockeyplus-render`.
+- The camera follows the local UFO from behind, with the player kept in the foreground and the opponent's goal ahead. Host view reverses the camera direction so RED is at the bottom; normal, CPU and client views keep BLUE at the bottom.
+- The scene is built with vendored Three.js v0.188.0 and includes a raised rink, metallic rails and bolts, netted goals, sculpted saucers, a rolling sphere puck, buff/hazard markers, force fields, drifting fog, smoke explosions, puck trail and gameplay particles.
+- Charge, active/stored buffs, puck ownership and Stick's puck tether have visible 3D indicators. LONG widens the rendered goal; BIG/TINY resize the UFO.
+- The existing 2D HUD and phase overlays remain on top of the 3D rink. If WebGL or Three.js is unavailable, the game falls back to 2D.
 
-Both editions share the same settings key () so the preference is portable if you run the desktop and browser versions with the same config path.
+**Desktop (PyOpenGL):**
+- Press **V** during a match to toggle the optional OpenGL renderer. The preference is saved with the desktop settings in `settings.json` under the HOCKEY+ config directory.
+- Desktop OpenGL support is platform-dependent and is not yet at visual parity with the browser's perspective follow camera. If OpenGL is unavailable, the game uses 2D rendering.
 
 ### Local 2P keyboard & controller linking (desktop and browser)
 

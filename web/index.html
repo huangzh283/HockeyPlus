@@ -339,6 +339,34 @@
     </section>
 
     <!-- ========================================================== MODALS -->
+    <div id="modal-quick-start" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="quick-start-title">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card modal-small red-yellow quick-start-card">
+        <div class="accent-bar yellow"></div>
+        <h2 class="modal-title glow-yellow" id="quick-start-title">QUICK START</h2>
+        <div class="modal-sub" id="quick-start-sub">MOVE · 1 OF 3</div>
+        <div class="divider"></div>
+        <div class="quick-start-steps">
+          <div class="quick-start-step active" data-step="0">
+            <div class="quick-start-key">A / D  OR  ← / →</div>
+            <div class="quick-start-text">Move your UFO along the lane. Your own UFO and goal are always at the bottom.</div>
+          </div>
+          <div class="quick-start-step hidden" data-step="1">
+            <div class="quick-start-key">HOLD  ·  CHARGE  ·  RELEASE</div>
+            <div class="quick-start-text">Hold the charge key to build energy, then release to fire a gravity pulse at the puck.</div>
+          </div>
+          <div class="quick-start-step hidden" data-step="2">
+            <div class="quick-start-key">STORED  ·  USING  ·  BUFFS</div>
+            <div class="quick-start-text">Collect square buffs with your UFO or the puck. Activate your STORED buff with Q, or with E in Blue's Local 2P slot.</div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-compact btn-slate" data-action="quick_start_skip" type="button"><span class="btn-text"><span class="btn-title">SKIP</span></span></button>
+          <button class="btn btn-compact btn-yellow" data-action="quick_start_next" type="button"><span class="btn-text"><span class="btn-title" id="quick-start-next">NEXT</span><span class="btn-sub" id="quick-start-next-sub">CHARGE &amp; BLAST</span></span><span class="btn-arrow">▶</span></button>
+        </div>
+      </div>
+    </div>
+
     <div id="modal-pause" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="modal-backdrop"></div>
       <div class="modal-card modal-small red-yellow">
