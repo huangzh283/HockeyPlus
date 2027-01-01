@@ -4388,6 +4388,7 @@ class App:
         self.stars = make_stars()
         # When gl_active, self.display is an offscreen 2D surface for the existing HUD renderer.
         # When not GL, self.display remains the window surface (same as before).
+        self._gl_hud_texture = None
         if self.gl_active and _HAS_OPENGLOPEN:
             # Offscreen 2D surface: the existing renderer draws HUD/world into it,
             # and we later composite it as a textured fullscreen quad over the 3D scene.
@@ -4484,177 +4485,484 @@ class App:
             self.audio.play("click")
             return
         self.render_mode = "3d" if self.render_mode == "2d" else "2d"
-        self._show_toast("3D VIEW ON" if self.render_mode == "3d" else "3D VIEW OFF")
+        if self.render_mode == "3d":
+            self._show_toast("3D VIEW ON · EXPERIMENTAL")
+        else:
+            self._show_toast("3D VIEW OFF")
         self.audio.play("click")
         self._save_settings()
 
-    def _render_3d(self, now):
-        """Render a PyOpenGL 3D scene and composite the 2D HUD overlay.
+    def _present_2d_gl(self):
+        """Draw the offscreen 2D surface onto the OpenGL window."""
+        if not self.gl_active or not _HAS_OPENGLOPEN:
+            return
+        import OpenGL.GL as gl
+        gl.glViewport(0, 0, WIDTH, HEIGHT)
+        gl.glDisable(gl.GL_DEPTH_TEST)
+        gl.glDisable(gl.GL_CULL_FACE)
+        gl.glClearColor(0.01, 0.02, 0.05, 1.0)
+        gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
+        self._draw_surface_overlay(gl, self.display)
 
-        When gl_active is True:
-        1. self.display (offscreen 2D surface) contains the HUD/world render from the
-           existing 2D pipeline.
-        2. We render a PyOpenGL scene (rink, UFOs, puck, buffs, fog, particles) to the
-           GL back buffer.
-        3. We composite self.display as a textured fullscreen quad so the 2D HUD sits on
-           top of the 3D background.
-        4. Menu/screens remain 2D; only the match uses 3D.
+    def _draw_surface_overlay(self, gl, surf):
+        """Upload a pygame surface and draw it as a screen-aligned textured quad."""
+        gl.glMatrixMode(gl.GL_PROJECTION)
+        gl.glLoadIdentity()
+        gl.glOrtho(0, WIDTH, HEIGHT, 0, -1, 1)
+        gl.glMatrixMode(gl.GL_MODELVIEW)
+        gl.glLoadIdentity()
+        gl.glDisable(gl.GL_DEPTH_TEST)
+        gl.glDisable(gl.GL_CULL_FACE)
+        gl.glEnable(gl.GL_BLEND)
+        gl.glBlendFunc(gl.GL_SRC_ALPHA, gl.GL_ONE_MINUS_SRC_ALPHA)
+        gl.glEnable(gl.GL_TEXTURE_2D)
+        data = pygame.image.tobytes(surf, "RGBA", False)
+        if self._gl_hud_texture is None:
+            tex = gl.glGenTextures(1)
+            try:
+                tex = int(tex[0])
+            except (TypeError, IndexError):
+                tex = int(tex)
+            self._gl_hud_texture = tex
+            gl.glBindTexture(gl.GL_TEXTURE_2D, tex)
+            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MIN_FILTER, gl.GL_LINEAR)
+            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MAG_FILTER, gl.GL_LINEAR)
+            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_WRAP_S, gl.GL_CLAMP_TO_EDGE)
+            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_WRAP_T, gl.GL_CLAMP_TO_EDGE)
+            gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_RGBA, WIDTH, HEIGHT, 0,
+                            gl.GL_RGBA, gl.GL_UNSIGNED_BYTE, data)
+        else:
+            gl.glBindTexture(gl.GL_TEXTURE_2D, self._gl_hud_texture)
+            gl.glTexSubImage2D(gl.GL_TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT,
+                               gl.GL_RGBA, gl.GL_UNSIGNED_BYTE, data)
+        gl.glColor4f(1.0, 1.0, 1.0, 1.0)
+        gl.glBegin(gl.GL_QUADS)
+        gl.glTexCoord2f(0.0, 0.0); gl.glVertex2f(0.0, 0.0)
+        gl.glTexCoord2f(1.0, 0.0); gl.glVertex2f(WIDTH, 0.0)
+        gl.glTexCoord2f(1.0, 1.0); gl.glVertex2f(WIDTH, HEIGHT)
+        gl.glTexCoord2f(0.0, 1.0); gl.glVertex2f(0.0, HEIGHT)
+        gl.glEnd()
+        gl.glDisable(gl.GL_TEXTURE_2D)
+        gl.glDisable(gl.GL_BLEND)
+
+    def _render_3d(self, now):
+        """Render the experimental desktop OpenGL match scene and HUD overlay.
+
+        The rules still run in the 2D engine: this reads the snapshot only and
+        draws a perspective rink, saucers, puck, pickups, buff/status rings,
+        stored-buff badges, field shields, fog, explosions, then composites the
+        transparent 2D HUD surface on top.
         """
         if not self.gl_active or not _HAS_OPENGLOPEN:
+            return
+        state = self._current_state()
+        if state is None:
+            self._present_2d_gl()
             return
 
         import OpenGL.GL as gl
         import OpenGL.GLU as glu
 
-        # Ensure we have a valid OpenGL context
-        gl.glViewport(0, 0, WIDTH, HEIGHT)
-        gl.glClearColor(0.05, 0.1, 0.15, 1.0)
-        gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
+        def col(color, alpha=1.0):
+            gl.glColor4f(color[0] / 255.0, color[1] / 255.0, color[2] / 255.0, alpha)
 
-        # --- Render PyOpenGL 3D scene ---
-        # Setup an orthographic projection for 3D orbital table
-        gl.glMatrixMode(gl.GL_PROJECTION)
-        gl.glLoadIdentity()
-        glu.gluOrtho2D(0, WIDTH, HEIGHT, 0)  # Y origin at top (match 2D convention)
-        gl.glMatrixMode(gl.GL_MODELVIEW)
-        gl.glLoadIdentity()
+        def wx(x):
+            return float(x) - CENTER_X
 
-        # Draw a simple 3D-inspired scene using fixed-function OpenGL
-        # (or immediate mode for a lightweight demo)
-        # Rink floor with slight perspective feel
-        gl.glDisable(gl.GL_DEPTH_TEST)
-        gl.glEnable(gl.GL_BLEND)
-        gl.glBlendFunc(gl.GL_SRC_ALPHA, gl.GL_ONE_MINUS_SRC_ALPHA)
+        def wz(y):
+            return float(y) - CENTER_Y
 
-        # Simple colored floor
-        gl.glBegin(gl.GL_QUADS)
-        # Dark floor
-        gl.glColor4f(0.04, 0.08, 0.15, 1.0)
-        gl.glVertex2f(0, 0)
-        gl.glVertex2f(WIDTH, 0)
-        gl.glColor4f(0.07, 0.12, 0.2, 1.0)
-        gl.glVertex2f(WIDTH, HEIGHT)
-        gl.glColor4f(0.04, 0.09, 0.16, 1.0)
-        gl.glVertex2f(0, HEIGHT)
-        gl.glEnd()
-
-        # Draw rail borders
-        gl.glColor3f(0.1, 0.2, 0.4)
-        gl.glLineWidth(3)
-        gl.glBegin(gl.GL_LINES)
-        # Left rail
-        gl.glVertex2f(ARENA_LEFT - RAIL_W - 20, 0)
-        gl.glVertex2f(ARENA_LEFT - RAIL_W - 20, HEIGHT)
-        # Right rail
-        gl.glVertex2f(ARENA_RIGHT + RAIL_W + 20, 0)
-        gl.glVertex2f(ARENA_RIGHT + RAIL_W + 20, HEIGHT)
-        # Top rail
-        gl.glVertex2f(ARENA_LEFT - 20, 0)
-        gl.glVertex2f(ARENA_RIGHT + 20, 0)
-        # Bottom rail
-        gl.glVertex2f(ARENA_LEFT - 20, HEIGHT)
-        gl.glVertex2f(ARENA_RIGHT + 20, HEIGHT)
-        gl.glEnd()
-
-        # Draw puck (simple filled circle approximation)
-        gl.glColor3f(1.0, 0.82, 0.24)  # puck yellow
-        gl.glBegin(gl.GL_TRIANGLE_FAN)
-        gl.glVertex2f(CENTER_X, CENTER_Y)
-        for i in range(33):
-            ang = i * (3.14159 * 2) / 32
-            x = CENTER_X + 13 * math.cos(ang)
-            y = CENTER_Y + 13 * math.sin(ang)
-            gl.glVertex2f(x, y)
-        gl.glEnd()
-
-        # Draw UFOs as simple saucers
-        for team in (0, 1):
-            x_offset = CENTER_X - 132 if team == 0 else CENTER_X + 132
-            # Red/blue saucer
-            gl.glColor3f(1.0, 0.23, 0.34) if team == 0 else gl.glColor3f(0.21, 0.59, 1.0)
-            gl.glBegin(gl.GL_QUAD_STRIP)
-            for i in range(17):
-                a = i * (3.14159 * 2) / 16
-                r = 38
-                cx = x_offset + r * math.cos(a)
-                cy = CENTER_Y + r * math.sin(a)
-                gl.glVertex2f(cx, cy)
-                # inner ring
-                inner_r = 30
-                ix = x_offset + inner_r * math.cos(a)
-                iy = CENTER_Y + inner_r * math.sin(a)
-                gl.glVertex2f(ix, iy)
+        def disc(cx, cz, radius, y, color, alpha=1.0, segments=28):
+            col(color, alpha)
+            gl.glBegin(gl.GL_TRIANGLE_FAN)
+            gl.glVertex3f(cx, y, cz)
+            for i in range(segments + 1):
+                ang = i * math.tau / segments
+                gl.glVertex3f(cx + math.cos(ang) * radius, y, cz + math.sin(ang) * radius)
             gl.glEnd()
 
-        # Draw buff squares as small colored quads around the arena
-        active = self.engine.get('buffs_active') if self.engine else None
-        if active:
-            # Place 3 buff slots per side at bottom
-            for t in (0, 1):
-                pad = self.engine.pads[t] if hasattr(self.engine, 'pads') else None
-                py = self.view.paddleY(t, pad[2], pad[3]) if pad else 0
-                for s in range(3):
-                    ang = (s * 3.14159 / 3) - 3.14159/6
-                    dist = 180
-                    bx = (pad[0] if pad else 0) + math.cos(ang) * dist
-                    by = py + math.sin(ang) * 60
-                    kind = active[t][s][0] if active[t] and s < len(active[t]) else -1
-                    color = [0.31, 0.93, 0.56, 1.0]  # default green if kind is BUFF_FAST
-                    if kind >= 0 and kind < 9:
-                        colors = [(0.25, 0.73, 0.34), (0.7, 0.42, 1.0), (0.8, 0.61, 0.21),
-                                  (0.2, 0.67, 1.0), (1.0, 0.31, 0.2), (1.0, 0.88, 0.26),
-                                  (1.0, 0.11, 0.75), (0.71, 0.46, 0.17), (0.22, 0.92, 0.95)]
-                        color = colors[kind]
-                    gl.glColor3f(*color[:3])
-                    gl.glBegin(gl.GL_QUADS)
-                    gl.glVertex2f(bx - 16, by - 16)
-                    gl.glVertex2f(bx + 16, by - 16)
-                    gl.glVertex2f(bx + 16, by + 16)
-                    gl.glVertex2f(bx - 16, by + 16)
-                    gl.glEnd()
+        def ring(cx, cz, radius, y, color, alpha=1.0, segments=48, width=3.0):
+            if radius <= 0.0:
+                return
+            gl.glLineWidth(width)
+            col(color, alpha)
+            gl.glBegin(gl.GL_LINE_LOOP)
+            for i in range(segments):
+                ang = i * math.tau / segments
+                gl.glVertex3f(cx + math.cos(ang) * radius, y, cz + math.sin(ang) * radius)
+            gl.glEnd()
 
-        # Draw black bomb when in explode phase
-        if self.engine and self.engine.phase == 'explode':
-            team = self.engine.explode_team
-            if team is not None and team in (0, 1):
-                pad = self.engine.pads[team] if hasattr(self.engine, 'pads') else None
-                if pad:
-                    x = pad[0]
-                    y = CENTER_Y  # approximate
-                    gl.glColor3f(0.0, 0.0, 0.0)
-                    gl.glBegin(gl.GL_CIRCLE)  # note: no GL_CIRCLE; we use a polygon
-                    # Actually skip detailed bomb in this quick demo; just flash red
-                    gl.glColor3f(1.0, 0.0, 0.0)
-                    gl.glBegin(gl.GL_TRIANGLE_FAN)
-                    gl.glVertex2f(x, y)
-                    for i in range(33):
-                        a = i * (3.14159 * 2) / 32
-                        px = x + 18 * math.cos(a)
-                        py = y + 18 * math.sin(a)
-                        gl.glVertex2f(px, py)
-                    gl.glEnd()
+        def partial_ring(cx, cz, radius, y, color, alpha, frac, segments=40, width=4.0):
+            frac = clamp(frac, 0.0, 1.0)
+            if frac <= 0.001:
+                return
+            steps = max(1, int(round(segments * frac)))
+            gl.glLineWidth(width)
+            col(color, alpha)
+            gl.glBegin(gl.GL_LINE_STRIP)
+            for i in range(steps + 1):
+                ang = -math.pi / 2.0 + math.tau * frac * (i / float(steps))
+                gl.glVertex3f(cx + math.cos(ang) * radius, y, cz + math.sin(ang) * radius)
+            gl.glEnd()
 
-        # Composite the 2D HUD surface (self.display) as a textured fullscreen quad
-        # Bind the surface as a texture
-        gl.glEnable(gl.GL_TEXTURE_2D)
-        gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MIN_FILTER, gl.GL_LINEAR)
-        gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MAG_FILTER, gl.GL_LINEAR)
-        gl.glBindTexture(gl.GL_TEXTURE_2D, 0)  # placeholder - in a full impl we'd upload pixels
+        def cylinder(cx, cz, r_bottom, r_top, y0, y1, color_bottom, color_top, segments=28):
+            gl.glBegin(gl.GL_QUAD_STRIP)
+            for i in range(segments + 1):
+                ang = i * math.tau / segments
+                ca, sa = math.cos(ang), math.sin(ang)
+                col(color_bottom)
+                gl.glVertex3f(cx + ca * r_bottom, y0, cz + sa * r_bottom)
+                col(color_top)
+                gl.glVertex3f(cx + ca * r_top, y1, cz + sa * r_top)
+            gl.glEnd()
+            disc(cx, cz, r_top, y1, color_top, 1.0, segments)
 
-        # Draw a fullscreen quad with the 2D HUD
-        gl.glColor4f(1.0, 1.0, 1.0, 1.0)
+        def box(cx, cy, cz, sx, sy, sz, color, alpha=1.0):
+            hx, hy, hz = sx / 2.0, sy / 2.0, sz / 2.0
+            x0, x1 = cx - hx, cx + hx
+            y0, y1 = cy - hy, cy + hy
+            z0, z1 = cz - hz, cz + hz
+            col(color, alpha)
+            gl.glBegin(gl.GL_QUADS)
+            for quad in (
+                ((x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)),
+                ((x0, y0, z0), (x0, y1, z0), (x1, y1, z0), (x1, y0, z0)),
+                ((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)),
+                ((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)),
+                ((x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)),
+            ):
+                for vx, vy, vz in quad:
+                    gl.glVertex3f(vx, vy, vz)
+            gl.glEnd()
+
+        def wall(x1, z1, x2, z2, height, color, alpha=1.0):
+            col(color, alpha)
+            gl.glBegin(gl.GL_QUADS)
+            gl.glVertex3f(x1, 0.0, z1)
+            gl.glVertex3f(x2, 0.0, z2)
+            gl.glVertex3f(x2, height, z2)
+            gl.glVertex3f(x1, height, z1)
+            gl.glEnd()
+
+        def glyph(kind, cx, y, cz, r, color):
+            shapes = {
+                BUFF_FAST: (((0.25, -0.75), (-0.2, -0.1)), ((-0.2, -0.1), (0.15, -0.1)),
+                            ((0.15, -0.1), (-0.2, 0.75))),
+                BUFF_TINI: (((-0.32, -0.32), (0.32, -0.32)), ((0.32, -0.32), (0.32, 0.32)),
+                            ((0.32, 0.32), (-0.32, 0.32)), ((-0.32, 0.32), (-0.32, -0.32))),
+                BUFF_BIG: (((0.0, -0.65), (0.0, 0.65)), ((-0.65, 0.0), (0.65, 0.0))),
+                BUFF_FIELD: (((0.0, -0.65), (0.5, -0.35)), ((0.5, -0.35), (0.42, 0.35)),
+                             ((0.42, 0.35), (0.0, 0.7)), ((0.0, 0.7), (-0.42, 0.35)),
+                             ((-0.42, 0.35), (-0.5, -0.35)), ((-0.5, -0.35), (0.0, -0.65))),
+                BUFF_DISARM: (((-0.45, -0.45), (0.45, 0.45)), ((0.45, -0.45), (-0.45, 0.45))),
+                BUFF_LONG: (((-0.65, 0.0), (0.65, 0.0)), ((-0.65, 0.0), (-0.3, -0.3)),
+                            ((-0.65, 0.0), (-0.3, 0.3)), ((0.65, 0.0), (0.3, -0.3)),
+                            ((0.65, 0.0), (0.3, 0.3))),
+                BUFF_SLOW: (((-0.45, -0.5), (0.45, -0.5)), ((0.45, -0.5), (0.0, 0.0)),
+                            ((0.0, 0.0), (0.45, 0.5)), ((0.45, 0.5), (-0.45, 0.5)),
+                            ((-0.45, 0.5), (0.0, 0.0)), ((0.0, 0.0), (-0.45, -0.5))),
+                BUFF_STICK: (((0.0, -0.65), (0.45, 0.0)), ((0.45, 0.0), (0.0, 0.65)),
+                             ((0.0, 0.65), (-0.45, 0.0)), ((-0.45, 0.0), (0.0, -0.65))),
+                BUFF_ANTIDOTE: (((0.0, -0.6), (0.0, 0.6)), ((-0.6, 0.0), (0.6, 0.0)),
+                                ((-0.42, -0.42), (0.42, -0.42)), ((0.42, -0.42), (0.42, 0.42)),
+                                ((0.42, 0.42), (-0.42, 0.42)), ((-0.42, 0.42), (-0.42, -0.42))),
+            }
+            gl.glLineWidth(3.0)
+            col(color, 0.95)
+            gl.glBegin(gl.GL_LINES)
+            for (x1, z1), (x2, z2) in shapes.get(kind, ()):
+                gl.glVertex3f(cx + x1 * r, y, cz + z1 * r)
+                gl.glVertex3f(cx + x2 * r, y, cz + z2 * r)
+            gl.glEnd()
+
+        gl.glViewport(0, 0, WIDTH, HEIGHT)
+        gl.glClearColor(0.027, 0.051, 0.098, 1.0)
+        gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
+        gl.glEnable(gl.GL_DEPTH_TEST)
+        gl.glDepthFunc(gl.GL_LEQUAL)
+        gl.glDisable(gl.GL_CULL_FACE)
+        gl.glEnable(gl.GL_BLEND)
+        gl.glBlendFunc(gl.GL_SRC_ALPHA, gl.GL_ONE_MINUS_SRC_ALPHA)
+        gl.glShadeModel(gl.GL_FLAT)
+
+        pads = state.get("pads") or [[CENTER_X - 132, 0, 0, 0, 0, 0],
+                                     [CENTER_X + 132, 0, 0, 0, 0, 0]]
+        active = state.get("buffs_active") or []
+        local_team = 0 if self.flip_view else 1
+        lpad = pads[local_team] if local_team < len(pads) else pads[0]
+        player_x = float(lpad[0]) - CENTER_X
+        player_y = paddle_y(local_team, float(lpad[2]), float(lpad[3]))
+        player_z = player_y - CENTER_Y
+        direction = 1.0 if local_team == 0 else -1.0
+        cam_x = player_x
+        cam_y = 270.0
+        cam_z = player_z - direction * 430.0
+        look_x = player_x
+        look_z = player_z + direction * 440.0
+
+        gl.glMatrixMode(gl.GL_PROJECTION)
+        gl.glLoadIdentity()
+        glu.gluPerspective(52.0, WIDTH / float(HEIGHT), 1.0, 3000.0)
+        gl.glMatrixMode(gl.GL_MODELVIEW)
+        gl.glLoadIdentity()
+        glu.gluLookAt(cam_x, cam_y, cam_z, look_x, 4.0, look_z, 0.0, 1.0, 0.0)
+
+        half_w = ARENA_W / 2.0
+        half_h = ARENA_H / 2.0
+
+        # Table slab and ice floor.
+        box(0.0, -12.0, 0.0, ARENA_W + 36.0, 24.0, ARENA_H + 36.0, (16, 26, 43))
+        col((7, 17, 31))
         gl.glBegin(gl.GL_QUADS)
-        gl.glTexCoord2f(0, 0); gl.glVertex2f(0, 0)
-        gl.glTexCoord2f(1, 0); gl.glVertex2f(WIDTH, 0)
-        gl.glTexCoord2f(1, 1); gl.glVertex2f(WIDTH, HEIGHT)
-        gl.glTexCoord2f(0, 1); gl.glVertex2f(0, HEIGHT)
+        gl.glVertex3f(-half_w, 0.6, -half_h)
+        gl.glVertex3f(half_w, 0.6, -half_h)
+        gl.glVertex3f(half_w, 0.6, half_h)
+        gl.glVertex3f(-half_w, 0.6, half_h)
         gl.glEnd()
 
-        gl.glDisable(gl.GL_TEXTURE_2D)
-        gl.glDisable(gl.GL_BLEND)
+        # Floor grid, center line and rings.
+        gl.glLineWidth(1.0)
+        col((24, 48, 82), 0.85)
+        gl.glBegin(gl.GL_LINES)
+        gx = -half_w + 48.0
+        while gx < half_w:
+            gl.glVertex3f(gx, 1.0, -half_h + 8.0)
+            gl.glVertex3f(gx, 1.0, half_h - 8.0)
+            gx += 84.0
+        gz = -half_h + 48.0
+        while gz < half_h:
+            gl.glVertex3f(-half_w + 8.0, 1.0, gz)
+            gl.glVertex3f(half_w - 8.0, 1.0, gz)
+            gz += 84.0
+        gl.glEnd()
+        gl.glLineWidth(2.0)
+        col((62, 110, 160), 0.9)
+        gl.glBegin(gl.GL_LINES)
+        gl.glVertex3f(-half_w + 8.0, 1.2, 0.0)
+        gl.glVertex3f(half_w - 8.0, 1.2, 0.0)
+        gl.glEnd()
+        ring(0.0, 0.0, 74.0, 1.4, (62, 110, 160), 0.85, 64, 2.0)
+        ring(0.0, (ARENA_TOP + 105.0) - CENTER_Y, 118.0, 1.4, RED, 0.55, 64, 2.0)
+        ring(0.0, (ARENA_BOTTOM - 105.0) - CENTER_Y, 118.0, 1.4, BLUE, 0.55, 64, 2.0)
 
-        # Swap buffers
-        pygame.display.flip()
+        # Perimeter rails, split around goal mouths (LONG widens the gap).
+        goal_top = state_goal_half(state, 0)
+        goal_bot = state_goal_half(state, 1)
+        rail_h = 24.0
+        rail_col = (58, 82, 114)
+        rail_edge = (150, 180, 220)
+        wall(-half_w, -half_h, -half_w, half_h, rail_h, rail_col)
+        wall(half_w, -half_h, half_w, half_h, rail_h, rail_col)
+        for side, half_goal, team in ((-half_h, goal_top, 0), (half_h, goal_bot, 1)):
+            wall(-half_w, side, -half_goal, side, rail_h, rail_col)
+            wall(half_goal, side, half_w, side, rail_h, rail_col)
+            depth = -18.0 if side < 0 else 18.0
+            wall(-half_goal, side + depth, half_goal, side + depth, rail_h * 0.72, team_rgb(team))
+            wall(-half_goal, side, -half_goal, side + depth, rail_h * 0.72, team_rgb(team))
+            wall(half_goal, side, half_goal, side + depth, rail_h * 0.72, team_rgb(team))
+        col(rail_edge, 0.85)
+        gl.glLineWidth(2.0)
+        gl.glBegin(gl.GL_LINES)
+        for xline in (-half_w, half_w):
+            gl.glVertex3f(xline, rail_h, -half_h)
+            gl.glVertex3f(xline, rail_h, half_h)
+        for side, half_goal in ((-half_h, goal_top), (half_h, goal_bot)):
+            gl.glVertex3f(-half_w, rail_h, side)
+            gl.glVertex3f(-half_goal, rail_h, side)
+            gl.glVertex3f(half_goal, rail_h, side)
+            gl.glVertex3f(half_w, rail_h, side)
+        gl.glEnd()
+
+        # FIELD force-field barriers (translucent wall across the protected goal).
+        for team in (0, 1):
+            if field_active(active, team):
+                side = -half_h if team == 0 else half_h
+                z_plane = side + (10.0 if team == 0 else -10.0)
+                x_span = state_goal_half(state, team) + FIELD_MARGIN
+                pulse = 0.5 + 0.5 * math.sin(now * 4.0 + team)
+                col(FIELD_BLUE, 0.14 + 0.05 * pulse)
+                gl.glBegin(gl.GL_QUADS)
+                gl.glVertex3f(-x_span, 0.6, z_plane)
+                gl.glVertex3f(x_span, 0.6, z_plane)
+                gl.glVertex3f(x_span, 46.0, z_plane)
+                gl.glVertex3f(-x_span, 46.0, z_plane)
+                gl.glEnd()
+                gl.glLineWidth(2.0)
+                col(FIELD_BLUE_BRIGHT, 0.55 + 0.25 * pulse)
+                gl.glBegin(gl.GL_LINE_LOOP)
+                for vx, vy in ((-x_span, 0.6), (x_span, 0.6), (x_span, 46.0), (-x_span, 46.0)):
+                    gl.glVertex3f(vx, vy, z_plane)
+                gl.glEnd()
+
+        # Field pickups (buffs and bomb debuffs).
+        for item in state.get("buffs_field") or []:
+            if len(item) < 6:
+                continue
+            kind = item[1]
+            if not isinstance(kind, int) or not (0 <= kind < len(BUFF_NAMES)):
+                continue
+            bx, by, ttl, age = float(item[2]), float(item[3]), float(item[4]), float(item[5])
+            if ttl <= BUFF_BLINK_TIME and math.sin(now * 18.0 + bx * 0.03 + by * 0.02) < -0.25:
+                continue
+            scale = (0.35 + 0.65 * clamp(age / 0.24, 0.0, 1.0)) if age < 0.24 else 1.0
+            cx, cz = wx(bx), wz(by)
+            bob = math.sin(now * 3.0 + bx * 0.03 + by * 0.02) * 2.0
+            disc(cx, cz, 27.0 * scale, 1.2, BUFF_COLORS[kind], 0.18, 24)
+            box(cx, 5.5 + bob, cz, 30.0 * scale, 8.0 * scale, 30.0 * scale, BUFF_DARK[kind], 0.95)
+            box(cx, 11.0 + bob, cz, 23.0 * scale, 4.0 * scale, 23.0 * scale, BUFF_COLORS[kind], 0.95)
+            glyph(kind, cx, 13.6 + bob, cz, 12.0 * scale, BUFF_BRIGHT[kind])
+
+        for item in state.get("debuffs_field") or []:
+            if len(item) < 5:
+                continue
+            bx, by, ttl, age = float(item[1]), float(item[2]), float(item[3]), float(item[4])
+            if ttl <= BUFF_BLINK_TIME and math.sin(now * 18.0 + bx * 0.03 + by * 0.02) < -0.25:
+                continue
+            scale = (0.35 + 0.65 * clamp(age / 0.24, 0.0, 1.0)) if age < 0.24 else 1.0
+            cx, cz = wx(bx), wz(by)
+            bob = math.sin(now * 3.0 + bx * 0.05) * 2.0
+            disc(cx, cz, 30.0 * scale, 1.2, DISARM_RED, 0.18, 24)
+            box(cx, 5.5 + bob, cz, 32.0 * scale, 8.0 * scale, 32.0 * scale, (6, 7, 11), 0.96)
+            for edge_x, edge_z in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                if edge_x:
+                    box(cx + edge_x * 16.0 * scale, 10.4 + bob, cz,
+                        2.4, 2.4, 34.0 * scale, DISARM_RED, 0.95)
+                else:
+                    box(cx, 10.4 + bob, cz + edge_z * 16.0 * scale,
+                        34.0 * scale, 2.4, 2.4, DISARM_RED, 0.95)
+            glyph(BUFF_DISARM, cx, 12.4 + bob, cz, 11.0 * scale, (255, 176, 188))
+
+        # Arena fog (hidden on sides protected by Antidote).
+        fog_time = float(state.get("fog_time") or 0.0)
+        if fog_time > 0.0:
+            elapsed = FOG_DURATION - fog_time
+            vis = clamp(min(elapsed, fog_time) / 0.45, 0.0, 1.0)
+            if vis > 0.01:
+                block_red = has_antidote(active, 0)
+                block_blue = has_antidote(active, 1)
+                for i in range(9):
+                    fz = math.cos(now * 0.28 + i * 2.3) * (half_h * 0.68)
+                    if (fz < 0.0 and block_red) or (fz >= 0.0 and block_blue):
+                        continue
+                    fx = math.sin(now * 0.22 + i * 1.7) * (half_w * 0.68)
+                    disc(fx, fz, 82.0, 2.6 + i * 0.02, (12, 16, 28), 0.16 * vis, 20)
+
+        # Puck trail.
+        trail = getattr(self.view, "trail", None) or []
+        trail_total = len(trail)
+        for i, (tx, ty) in enumerate(trail):
+            frac = (i + 1) / float(trail_total)
+            disc(wx(tx), wz(ty), max(2.0, PUCK_R * 0.78 * frac),
+                 1.8 + i * 0.01, PUCK_YELLOW, 0.35 * frac * frac, 16)
+
+        # Saucers with charge, active/debuff rings, stored-buff badges and pulses.
+        for team in (0, 1):
+            pad = pads[team] if team < len(pads) else [CENTER_X, 0, 0, 0, 0, 0]
+            x = wx(pad[0])
+            z = wz(paddle_y(team, float(pad[2]), float(pad[3])))
+            radius = state_paddle_radius(state, team)
+            blackened = bool((state.get("black_ufo") or [False, False])[team])
+            if blackened:
+                body_dark, body, body_light = (14, 14, 20), (38, 38, 48), (124, 124, 144)
+                dome, accent = (60, 60, 76), (255, 77, 94)
+            elif team == 0:
+                body_dark, body, body_light = RED_DARK, RED, RED_BRIGHT
+                dome, accent = INK, RED_BRIGHT
+            else:
+                body_dark, body, body_light = BLUE_DARK, BLUE, BLUE_BRIGHT
+                dome, accent = INK, BLUE_BRIGHT
+
+            disc(x, z, radius * 1.08, 1.3, (0, 0, 0), 0.42, 28)
+            cylinder(x, z, radius, radius * 0.72, 4.0, 16.0, body_dark, body, 28)
+            disc(x, z, radius * 0.72, 16.5, body_light, 1.0, 28)
+            cylinder(x, z, radius * 0.38, radius * 0.26, 17.0, 24.0, body, dome, 20)
+            disc(x, z, radius * 0.26, 24.5, dome, 0.95, 20)
+            ring(x, z, radius, 5.0, accent, 0.85, 32, 2.5)
+
+            charge = clamp(float(pad[1]), 0.0, 1.0)
+            if charge > 0.005:
+                full = charge >= 0.995
+                partial_ring(x, z, radius + 9.0, 6.0,
+                             PUCK_YELLOW if full else accent, 0.9,
+                             1.0 if full else charge, 40, 4.0)
+
+            own = active[team] if team < len(active) else None
+            own_kind = int(own[0]) if own else -1
+            own_time = float(own[1]) if own and len(own) > 1 else 0.0
+            effect = None
+            effect_alpha = 0.88
+            if 0 <= own_kind < len(BUFF_COLORS) and own_time > 0.0:
+                effect = BUFF_COLORS[own_kind]
+                if own_time <= BUFF_BLINK_WARN and math.sin(now * 18.0 + team) < -0.15:
+                    effect_alpha = 0.22
+            elif is_slowed(active, team):
+                effect = SLOW_PINK
+            elif is_disarmed(active, team):
+                effect = DISARM_RED
+            elif radius < PADDLE_R * 0.98:
+                effect = PURPLE
+            if effect is not None:
+                ring(x, z, radius + 22.0, 7.0, effect, effect_alpha, 48, 4.0)
+                ring(x, z, radius + 25.5, 7.0, effect, effect_alpha * 0.45, 48, 2.0)
+
+            held = (state.get("buffs_held") or [-1, -1])[team]
+            if isinstance(held, int) and 0 <= held < len(BUFF_COLORS):
+                bx = x + radius * 0.95
+                by = 27.0 + math.sin(now * 3.2 + team) * 2.0
+                ring(bx, z, 9.5, 1.9, BUFF_COLORS[held], 0.5, 18, 2.0)
+                box(bx, by, z, 12.0, 12.0, 12.0, BUFF_COLORS[held], 0.96)
+                box(bx, by + 7.0, z, 7.0, 2.0, 7.0, BUFF_BRIGHT[held], 0.95)
+
+            pulse_t = float(pad[4])
+            if pulse_t > 0.0:
+                progress = clamp(1.0 - pulse_t / PULSE_TIME, 0.0, 1.0)
+                start_r = state_paddle_radius(state, team)
+                max_r = max(PULSE_R + PULSE_BONUS * float(pad[5]), start_r)
+                pr = start_r + (max_r - start_r) * ease_out_cubic(progress)
+                pa = (1.0 - progress) ** 1.15 * 0.85
+                ring(x, z, pr, 3.0, PUCK_YELLOW, pa, 48, 3.0)
+                ring(x, z, max(1.0, pr - 7.0), 3.0, accent, pa * 0.6, 48, 2.0)
+
+            if state.get("puck_stuck") == team:
+                puck0 = state.get("puck") or [CENTER_X, CENTER_Y]
+                gl.glLineWidth(3.0)
+                col(BUFF_BRIGHT[BUFF_STICK], 0.95)
+                gl.glBegin(gl.GL_LINES)
+                gl.glVertex3f(x, 15.0, z)
+                gl.glVertex3f(wx(puck0[0]), 15.0, wz(puck0[1]))
+                gl.glEnd()
+
+        # Puck.
+        puck = state.get("puck") or [CENTER_X, CENTER_Y]
+        px, pz = wx(puck[0]), wz(puck[1])
+        disc(px, pz, PUCK_R * 1.15, 1.4, (0, 0, 0), 0.4, 20)
+        cylinder(px, pz, PUCK_R, PUCK_R * 0.93, 2.0, 15.0, PUCK_DARK, PUCK_YELLOW, 24)
+        disc(px, pz, PUCK_R * 0.93, 15.5, PUCK_BRIGHT, 1.0, 24)
+        if state.get("puck_last_toucher") in (0, 1):
+            ring(px, pz, PUCK_R + 5.0, 1.9, team_rgb(state["puck_last_toucher"]), 0.85, 24, 2.5)
+
+        # Explosion puffs during a black-bomb blast.
+        if state.get("phase") == "explode" and state.get("explode_team") in (0, 1):
+            team = state["explode_team"]
+            pad = pads[team] if team < len(pads) else pads[0]
+            x = wx(pad[0])
+            z = wz(paddle_y(team, float(pad[2]), float(pad[3])))
+            elapsed = max(0.0, EXPLODE_TOTAL - float(state.get("timer") or 0.0))
+            if elapsed < EXPLODE_CLOUD_TIME:
+                u = clamp(elapsed / EXPLODE_CLOUD_TIME, 0.0, 1.0)
+                alpha = 0.98 if u < 0.20 else 0.98 * ((1.0 - (u - 0.20) / 0.80) ** 1.25)
+                expand = 0.55 + 0.85 * (1.0 - (1.0 - u) ** 3)
+                for i in range(6):
+                    ang = i * math.tau / 6.0 + u * 0.8
+                    fx = x + math.cos(ang) * 22.0 * expand
+                    fz = z + math.sin(ang) * 22.0 * expand
+                    fy = 17.0 + 12.0 * expand + math.sin(i * 1.7) * 5.0
+                    disc(fx, fz, 25.0 * expand, fy, (140, 146, 158), alpha * 0.38, 16)
+                disc(x, z, 32.0 * expand, 15.0, (255, 92, 62), alpha * 0.45, 20)
+
+        gl.glDisable(gl.GL_DEPTH_TEST)
+        gl.glDisable(gl.GL_BLEND)
+        self._draw_surface_overlay(gl, self.display)
 
     def _change_volume(self, delta):
         volume = self.audio.adjust_volume(delta)
@@ -5712,7 +6020,7 @@ class App:
         chip_col = GREEN if chip_on else (150, 176, 222)
         draw_panel(surf, chip, fill=(7, 12, 26), alpha=225, border=chip_col,
                    radius=12, width=2 if self.selected == chip_idx else 1)
-        chip_label = "3D VIEW · ON" if (chip_on and self.gl_active) else "3D VIEW · OFF"
+        chip_label = "3D EXP · ON" if (chip_on and self.gl_active) else "3D EXP · OFF"
         if not self.gl_active:
             chip_label = "3D VIEW · N/A"
         draw_text(surf, chip_label, 10, chip_col, chip.center, anchor="center", bold=True, mono=True)
@@ -6434,29 +6742,34 @@ class App:
         draw_button(surf, leave_rect, "MAIN MENU", "PRESS ESC", accent=(150, 176, 222),
                     selected=(self.selected == idx_leave))
 
-    def _render_match(self, now):
+    def _render_match(self, now, hud_only=False):
         surf = self.display
         state = self._current_state()
+        if hud_only:
+            # 3D mode: transparent surface used only for the 2D HUD/overlays.
+            surf.fill((0, 0, 0, 0))
         if state is None:
-            draw_space(surf, now, self.stars)
+            if not hud_only:
+                draw_space(surf, now, self.stars)
             draw_text(surf, "SYNCING RINK...", 18, INK, (WIDTH // 2, HEIGHT // 2), anchor="center", mono=True)
             return
-        draw_rink(surf, now, self.stars,
-                  goal_top_half=state_goal_half(state, 0), goal_bottom_half=state_goal_half(state, 1))
-        active_buffs = state.get("buffs_active") or []
-        fog_block = [False, False]
-        if self.mode == "local" or self.mode is None:
-            fog_block = [has_antidote(active_buffs, 0), has_antidote(active_buffs, 1)]
-        else:
-            human = 1 if self.mode in ("cpu", "client") else 0
-            blocked = has_antidote(active_buffs, human)
-            fog_block = [blocked, blocked]
-        if self.view is not None:
-            draw_world(surf, self.fx, state, self.view, fog_block=fog_block)
-        if self.flip_view:
-            # LAN host POV: RED's goal, buffs and deflector all appear at the bottom.
-            region = surf.subsurface(FLIP_RECT).copy()
-            surf.blit(pygame.transform.flip(region, False, True), FLIP_RECT.topleft)
+        if not hud_only:
+            draw_rink(surf, now, self.stars,
+                      goal_top_half=state_goal_half(state, 0), goal_bottom_half=state_goal_half(state, 1))
+            active_buffs = state.get("buffs_active") or []
+            fog_block = [False, False]
+            if self.mode == "local" or self.mode is None:
+                fog_block = [has_antidote(active_buffs, 0), has_antidote(active_buffs, 1)]
+            else:
+                human = 1 if self.mode in ("cpu", "client") else 0
+                blocked = has_antidote(active_buffs, human)
+                fog_block = [blocked, blocked]
+            if self.view is not None:
+                draw_world(surf, self.fx, state, self.view, fog_block=fog_block)
+            if self.flip_view:
+                # LAN host POV: RED's goal, buffs and deflector all appear at the bottom.
+                region = surf.subsurface(FLIP_RECT).copy()
+                surf.blit(pygame.transform.flip(region, False, True), FLIP_RECT.topleft)
         mode = self.mode or "local"
         cpu_level = self.cpu_difficulty if mode == "cpu" else None
         mode_label = ("SOLO · " + CPU_DIFFICULTY_LABELS.get(cpu_level, "NORMAL")) if cpu_level else None
@@ -6522,6 +6835,18 @@ class App:
         surf.blit(layer, (0, 0))
 
     def render(self, now):
+        if self.screen == "match" and self.gl_active and self.render_mode == "3d":
+            try:
+                self._render_match(now, hud_only=True)
+                self._apply_fade(self.display, now)
+                self._draw_toast(self.display, now)
+                self._render_3d(now)
+                return
+            except Exception:
+                # Experimental desktop GL path: never let it block play.
+                self.render_mode = "2d"
+                self._save_settings()
+                self._show_toast("3D VIEW FAILED · SWITCHED TO 2D")
         if self.screen == "menu":
             self._render_menu(now)
         elif self.screen == "cpu_select":
@@ -6538,10 +6863,10 @@ class App:
             self._render_host_lobby(now)
         elif self.screen == "match":
             self._render_match(now)
-            if self.render_mode == "3d" and self.gl_active:
-                self._render_3d(now)
         self._apply_fade(self.display, now)
         self._draw_toast(self.display, now)
+        if self.gl_active:
+            self._present_2d_gl()
 
     # -- main loop ---------------------------------------------------------
     def run(self):
@@ -6634,12 +6959,12 @@ def main(argv=None):
         pass
 
     try:
-        gl_active = _HAS_OPENGLOPEN
-        window = create_window(gl_active)
+        window = create_window(_HAS_OPENGLOPEN)
     except pygame.error as exc:
         print("HOCKEY+ could not open a window: %s" % exc, file=sys.stderr)
         pygame.quit()
         return 1
+    gl_active = bool(window.get_flags() & pygame.OPENGL)
 
     pygame.display.set_caption("HOCKEY+  —  Orbital Air Hockey")
     try:

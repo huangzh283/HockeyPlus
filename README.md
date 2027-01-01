@@ -133,9 +133,10 @@ The browser edition offers an optional perspective 3D view. It changes presentat
 - Charge, active/stored buffs, puck ownership and Stick's puck tether have visible 3D indicators. LONG widens the rendered goal; BIG/TINY resize the UFO.
 - The existing 2D HUD and phase overlays remain on top of the 3D rink. If WebGL or Three.js is unavailable, the game falls back to 2D.
 
-**Desktop (PyOpenGL):**
-- Press **V** during a match to toggle the optional OpenGL renderer. The preference is saved with the desktop settings in `settings.json` under the HOCKEY+ config directory.
-- Desktop OpenGL support is platform-dependent and is not yet at visual parity with the browser's perspective follow camera. If OpenGL is unavailable, the game uses 2D rendering.
+**Desktop (PyOpenGL, experimental):**
+- Press **V** (or click the top-right **3D EXP** chip) to toggle the optional OpenGL renderer. The preference is saved with the desktop settings in `settings.json` under the HOCKEY+ config directory.
+- The desktop renderer is labelled **experimental** in the UI: it draws a perspective follow camera with the same state-driven presentation (rink, rails and widened LONG goals, saucers resized by BIG/TINY, puck and trail, buff/debuff pickups, FIELD shields, fog, explosions) plus charge arcs, active/debuff rings, stored-buff badges and Stick's tether. The 2D HUD and overlays are composited on top, matching the browser edition's information.
+- Desktop OpenGL support is platform-dependent and not at visual parity with the browser's Three.js scene (no textured icons or shadows). If OpenGL is unavailable, the game uses 2D rendering; if the 3D draw fails during a match, it automatically switches back to 2D with a toast.
 
 ### Local 2P keyboard & controller linking (desktop and browser)
 
