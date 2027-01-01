@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#020308">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>HOCKEY+ — Demo Video</title>
+  <style>
+    :root { --bg:#020308; --ink:#e2ecff; --dim:#8092b4; --faint:#48587a; --yellow:#ffdc3e; --yellow-bright:#fff4a0; --blue:#3696ff; --purple:#b268ff; }
+    * { box-sizing: border-box; }
+    html, body { margin:0; min-height:100%; background:var(--bg); color:var(--ink); font-family:"DejaVu Sans","Liberation Sans","Segoe UI",Arial,sans-serif; }
+    body { display:flex; flex-direction:column; align-items:center; padding:24px 16px 36px; }
+    .wrap { width:min(1500px, 100%); display:flex; flex-direction:column; gap:16px; }
+    .head { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+    .title { margin:0; font-weight:800; letter-spacing:.04em; font-size:clamp(26px, 3vw, 42px); color:#fff; text-shadow:0 0 4px rgba(255,255,255,.5), 0 0 24px rgba(255,220,62,.65); }
+    .title span { color:var(--yellow); }
+    .sub { margin-top:4px; font:700 11px/1.4 "DejaVu Sans Mono",monospace; letter-spacing:.18em; color:var(--dim); }
+    .actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .btn { display:inline-flex; align-items:center; gap:7px; border:1px solid #2b3f6c; border-radius:10px; padding:11px 16px; cursor:pointer; background:#0d1730; color:var(--ink); font:700 12px/1 "DejaVu Sans Mono",monospace; letter-spacing:.06em; text-decoration:none; transition:border-color .15s ease, background .15s ease, box-shadow .15s ease; }
+    .btn:hover, .btn:focus-visible { outline:none; border-color:var(--yellow); background:#16233f; box-shadow:0 0 18px -6px var(--yellow); }
+    .btn.primary { border-color:var(--yellow); color:var(--yellow-bright); background:rgba(255,220,62,.12); }
+    .btn.blue { border-color:var(--blue); color:#cfe8ff; background:rgba(54,150,255,.12); }
+    .player-shell { position:relative; width:100%; border-radius:18px; overflow:hidden; border:1px solid #26395f; background:#000; box-shadow:0 22px 60px rgba(0,0,0,.55), 0 0 36px -16px rgba(255,220,62,.35); }
+    video { display:block; width:100%; height:auto; aspect-ratio:16/9; background:#000; }
+    .player-shell:fullscreen { width:100vw; height:100vh; border-radius:0; border:0; display:flex; align-items:center; justify-content:center; background:#000; }
+    .player-shell:fullscreen video { width:100vw; height:100vh; object-fit:contain; }
+    .hint { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; font:400 11px/1.5 "DejaVu Sans Mono",monospace; color:var(--faint); }
+    .hint b { color:var(--dim); }
+    .chips { display:flex; gap:7px; flex-wrap:wrap; }
+    .chip { border:1px solid #2b3f6c; border-radius:7px; padding:5px 9px; font:700 10px/1 "DejaVu Sans Mono",monospace; color:var(--dim); background:#091021; }
+    .chip.stick { border-color:#b5763f; color:#ffd6aa; }
+    .chip.antidote { border-color:#39e6d0; color:#c2fff6; }
+    .chip.bomb { border-color:#ff4d5e; color:#ffb0bc; }
+    .chip.fog { border-color:#5f718f; color:#b8c6dc; }
+    @media (max-width:720px) { body { padding:14px 10px 24px; } .actions { width:100%; } .btn { flex:1 1 auto; justify-content:center; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1 class="title">HOCKEY<span>+</span> DEMO</h1>
+        <div class="sub">ORBITAL AIR HOCKEY // GAMEPLAY TRAILER // SOUND ON</div>
+      </div>
+      <div class="actions">
+        <button id="fs-btn" class="btn primary" type="button">⛶ FULLSCREEN</button>
+        <a class="btn blue" href="index.html">▶ PLAY HOCKEY+</a>
+      </div>
+    </div>
+
+    <div id="player-shell" class="player-shell">
+      <video id="demo-video" controls playsinline preload="metadata" poster="assets/hockeyplus_demo_poster.jpg">
+        <source src="assets/hockeyplus_demo.mp4" type="video/mp4">
+        Your browser cannot play this demo video. <a href="assets/hockeyplus_demo.mp4">Download it here</a>.
+      </video>
+    </div>
+
+    <div class="hint">
+      <span><b>Tip:</b> press <b>F</b>, double-click the video, or use the <b>FULLSCREEN</b> button. Native controls: play/pause, seek and volume. Soundtrack: synthesised gameplay effects + original music.</span>
+      <span class="chips">
+        <span class="chip">FAST</span><span class="chip">TINI</span><span class="chip">BIG</span><span class="chip">FIELD</span>
+        <span class="chip">DISARM</span><span class="chip">LONG</span><span class="chip">SLOW</span><span class="chip stick">STICK</span>
+        <span class="chip antidote">ANTIDOTE</span><span class="chip bomb">BOMB</span><span class="chip fog">FOG</span>
+      </span>
+    </div>
+  </div>
+
+  <script>
+    const shell = document.getElementById('player-shell');
+    const video = document.getElementById('demo-video');
+    const fsBtn = document.getElementById('fs-btn');
+
+    function fullscreenElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+
+    async function toggleFullscreen() {
+      try {
+        if (!fullscreenElement()) {
+          if (shell.requestFullscreen) await shell.requestFullscreen();
+          else if (shell.webkitRequestFullscreen) shell.webkitRequestFullscreen();
+          else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+        } else if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      } catch (err) { /* fullscreen unavailable */ }
+      syncButton();
+    }
+
+    function syncButton() {
+      fsBtn.textContent = fullscreenElement() ? '⛶ EXIT FULLSCREEN' : '⛶ FULLSCREEN';
+    }
+
+    fsBtn.addEventListener('click', toggleFullscreen);
+    video.addEventListener('dblclick', toggleFullscreen);
+    document.addEventListener('fullscreenchange', syncButton);
+    document.addEventListener('webkitfullscreenchange', syncButton);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'f' || e.key === 'F') {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault();
+        toggleFullscreen();
+      }
+    });
+  </script>
+</body>
+</html>

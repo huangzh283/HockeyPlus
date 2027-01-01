@@ -1,0 +1,10 @@
+{
+  "name": "hockey-plus-web",
+  "private": true,
+  "type": "module",
+  "description": "Browser edition of HOCKEY+ (no build step, no npm dependencies).",
+  "scripts": {
+    "test": "node tests/run_all.mjs",
+    "test:ai": "node tests/ai_balance.mjs"
+  }
+}

@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#020308">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>HOCKEY+ — Orbital Air Hockey</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game" width="1280" height="720" aria-label="HOCKEY+ orbital air hockey rink"></canvas>
+
+  <div id="ui">
+    <!-- ============================================================ MENU -->
+    <section id="screen-menu" class="screen menu-screen">
+      <div class="menu-top">
+        <h1 class="logo">HOCKEY<span>+</span></h1>
+        <div class="tagline">ORBITAL AIR HOCKEY</div>
+        <div class="subtag">BROWSER EDITION // 2 PLAYERS // FIRST-TO/TIMED</div>
+      </div>
+
+      <div class="menu-layout">
+        <aside class="hero hero-red" aria-hidden="true">
+          <div class="hero-title">RED // HOST</div>
+          <div class="paddle-orbit">
+            <i class="orbit orbit-a"></i><i class="orbit orbit-b"></i>
+            <i class="orbit-dot dot-a"></i><i class="orbit-dot dot-b"></i><i class="orbit-dot dot-c"></i>
+            <div class="paddle-ring"></div>
+            <div class="paddle paddle-red"><span class="paddle-bolt b1"></span><span class="paddle-bolt b2"></span><span class="paddle-bolt b3"></span><span class="paddle-bolt b4"></span><span class="paddle-core"></span></div>
+          </div>
+          <div class="hero-keys"><kbd>A</kbd><kbd>D</kbd><kbd class="kbd-yellow">SPACE</kbd></div>
+          <div class="hero-caption">LAN: YOU AT THE BOTTOM</div>
+        </aside>
+
+        <div class="menu-panel">
+          <button class="btn btn-red" data-action="host" type="button">
+            <span class="btn-text"><span class="btn-title">HOST ONLINE GAME</span><span class="btn-sub">Create a room and play as RED</span></span>
+            <span class="btn-arrow">▶</span>
+          </button>
+          <button class="btn btn-blue" data-action="join" type="button">
+            <span class="btn-text"><span class="btn-title">JOIN ONLINE GAME</span><span class="btn-sub">Enter a room code and play as BLUE</span></span>
+            <span class="btn-arrow">▶</span>
+          </button>
+          <button class="btn btn-green" data-action="cpu" type="button">
+            <span class="btn-text"><span class="btn-title">PLAY VS CPU</span><span class="btn-sub">Solo match · Easy, Normal or Hard</span></span>
+            <span class="btn-arrow">▶</span>
+          </button>
+          <button class="btn btn-yellow" data-action="local" type="button">
+            <span class="btn-text"><span class="btn-title">LOCAL 2 PLAYERS</span><span class="btn-sub">Share this screen with a friend</span></span>
+            <span class="btn-arrow">▶</span>
+          </button>
+          <button class="btn btn-slate" data-action="howto" type="button">
+            <span class="btn-text"><span class="btn-title">HOW TO PLAY</span><span class="btn-sub">Controls, pulses, buffs and touch</span></span>
+            <span class="btn-arrow">▶</span>
+          </button>
+        </div>
+
+        <aside class="hero hero-blue" aria-hidden="true">
+          <div class="hero-title">BLUE // JOINER</div>
+          <div class="paddle-orbit">
+            <i class="orbit orbit-a"></i><i class="orbit orbit-b"></i>
+            <i class="orbit-dot dot-a"></i><i class="orbit-dot dot-b"></i><i class="orbit-dot dot-c"></i>
+            <div class="paddle-ring"></div>
+            <div class="paddle paddle-blue"><span class="paddle-bolt b1"></span><span class="paddle-bolt b2"></span><span class="paddle-bolt b3"></span><span class="paddle-bolt b4"></span><span class="paddle-core"></span></div>
+          </div>
+          <div class="hero-keys"><kbd>←</kbd><kbd>→</kbd><kbd class="kbd-yellow">SPACE</kbd></div>
+          <div class="hero-caption">LAN: YOU AT THE BOTTOM</div>
+        </aside>
+      </div>
+
+      <div class="footer-hint">CLICK A MODE TO PLAY &nbsp;·&nbsp; M MUTE &nbsp;·&nbsp; F FULLSCREEN &nbsp;·&nbsp; V 2D/3D</div>
+    </section>
+
+    <!-- ====================================================== CPU SETUP -->
+    <section id="screen-cpu" class="screen hidden">
+      <div class="screen-inner cpu-inner">
+        <h2 class="screen-title">SOLO VS CPU</h2>
+        <div class="screen-sub">CHOOSE YOUR DIFFICULTY &amp; MATCH RULES</div>
+        <div class="panel cpu-panel">
+          <div class="accent-bar green"></div>
+          <button class="diff-card easy" data-action="cpu_start" data-difficulty="easy" type="button">
+            <span class="diff-head"><span class="diff-name">EASY</span><span class="diff-pips"><i class="on"></i><i></i><i></i></span></span>
+            <span class="diff-desc">Relaxed rival. Slow reactions, wide misses and rare pulses. Great for learning the controls and buffs.</span>
+            <span class="diff-arrow">▶</span>
+          </button>
+          <button class="diff-card normal" data-action="cpu_start" data-difficulty="normal" type="button">
+            <span class="diff-head"><span class="diff-name">NORMAL</span><span class="diff-pips"><i class="on"></i><i class="on"></i><i></i></span></span>
+            <span class="diff-desc">Fair rival. Moderate reactions, charged pulse shots and the occasional trip to grab a buff.</span>
+            <span class="diff-arrow">▶</span>
+          </button>
+          <button class="diff-card hard" data-action="cpu_start" data-difficulty="hard" type="button">
+            <span class="diff-head"><span class="diff-name">HARD</span><span class="diff-pips"><i class="on"></i><i class="on"></i><i class="on"></i></span></span>
+            <span class="diff-desc">Serious rival. Quick reactions, strong charged pulses and it actively collects its own buffs. A real step up from Normal.</span>
+            <span class="diff-arrow">▶</span>
+          </button>
+          <div class="host-settings cpu-settings">
+            <div class="host-setting-row">
+              <span class="micro">MATCH RULES</span>
+              <div class="seg-btns">
+                <button class="seg-btn active" data-action="cpu_format" data-value="first" type="button">FIRST TO</button>
+                <button class="seg-btn" data-action="cpu_format" data-value="timed" type="button">TIMED</button>
+              </div>
+            </div>
+            <div class="host-setting-row" id="cpu-points-row">
+              <span class="micro">POINTS TO WIN</span>
+              <div class="seg-btns">
+                <button class="seg-btn" data-action="cpu_points" data-value="3" type="button">3</button>
+                <button class="seg-btn" data-action="cpu_points" data-value="5" type="button">5</button>
+                <button class="seg-btn active" data-action="cpu_points" data-value="7" type="button">7</button>
+                <button class="seg-btn" data-action="cpu_points" data-value="10" type="button">10</button>
+              </div>
+            </div>
+            <div class="host-setting-row hidden" id="cpu-time-row">
+              <span class="micro">TIME LIMIT</span>
+              <div class="seg-btns">
+                <button class="seg-btn" data-action="cpu_time" data-value="60" type="button">1:00</button>
+                <button class="seg-btn" data-action="cpu_time" data-value="120" type="button">2:00</button>
+                <button class="seg-btn" data-action="cpu_time" data-value="180" type="button">3:00</button>
+                <button class="seg-btn active" data-action="cpu_time" data-value="300" type="button">5:00</button>
+              </div>
+            </div>
+          </div>
+          <div class="device-choice-row">
+            <span class="micro">YOUR DEVICE</span>
+            <div class="seg-btns" id="cpu-device-btns"></div>
+          </div>
+          <div class="device-hint" id="cpu-device-hint"></div>
+          <div class="cpu-tip">YOU PLAY <b class="blue">BLUE</b> AT THE BOTTOM &nbsp;·&nbsp; DEFEND THE BOTTOM GOAL &nbsp;·&nbsp; ATTACK THE TOP</div>
+        </div>
+        <button class="btn btn-compact btn-slate" data-action="back" type="button"><span class="btn-text"><span class="btn-title">BACK</span></span></button>
+        <div class="cpu-keys-hint">1 EASY &nbsp;·&nbsp; 2 NORMAL &nbsp;·&nbsp; 3 HARD &nbsp;·&nbsp; ESC BACK</div>
+      </div>
+    </section>
+
+    <!-- ==================================================== LOCAL 2P SETUP -->
+    <section id="screen-local-setup" class="screen hidden">
+      <div class="screen-inner local-inner">
+        <h2 class="screen-title">LOCAL 2 PLAYERS</h2>
+        <div class="screen-sub">LINK KEYBOARDS OR CONTROLLERS TO BLUE AND RED</div>
+        <div class="panel local-panel">
+          <div class="accent-bar yellow"></div>
+          <div class="local-links">
+            <div class="local-link blue" id="local-card-blue">
+              <div class="local-link-top"><span class="micro">BLUE DEVICE</span><span class="local-badge" id="local-blue-badge">SHARED</span></div>
+              <div class="local-link-name" id="local-blue-name">Keyboard (shared)</div>
+              <div class="local-link-note" id="local-blue-note"></div>
+            </div>
+            <div class="local-link red" id="local-card-red">
+              <div class="local-link-top"><span class="micro">RED DEVICE</span><span class="local-badge" id="local-red-badge">SHARED</span></div>
+              <div class="local-link-name" id="local-red-name">Keyboard (shared)</div>
+              <div class="local-link-note" id="local-red-note"></div>
+            </div>
+          </div>
+          <div class="local-list-head">
+            <span class="micro">DETECTED KEYBOARDS &amp; CONTROLLERS</span>
+            <span class="micro" id="local-list-hint"></span>
+          </div>
+          <div id="local-device-list" class="local-device-list"></div>
+          <div class="local-actions">
+            <button class="btn btn-compact btn-slate" data-action="back" type="button"><span class="btn-text"><span class="btn-title">BACK</span></span></button>
+            <button class="btn btn-compact btn-blue" data-action="local_refresh" type="button"><span class="btn-text"><span class="btn-title">REFRESH</span></span></button>
+            <button class="btn btn-compact btn-yellow local-start-btn" data-action="local_start" type="button"><span class="btn-text"><span class="btn-title">START MATCH</span></span><span class="btn-arrow">▶</span></button>
+          </div>
+          <div class="local-foot" id="local-foot"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================== HOW TO -->
+    <section id="screen-howto" class="screen hidden">
+      <div class="screen-inner howto-inner">
+        <h2 class="screen-title">HOW TO PLAY</h2>
+        <div class="screen-sub">ORBITAL AIR HOCKEY // FIELD MANUAL</div>
+        <div class="panel howto-panel">
+          <div class="howto-row">
+            <div class="howto-label yellow">OBJECTIVE</div>
+            <div class="howto-text">First to <b>7 goals</b> (default) or a <b>timed match</b> — the host/CPU setup lets you pick First-To 3/5/7/10 or Timed 1:00–5:00. In timed matches the remaining time is shown as <b>TIME m:ss.mmm</b> in the top status line. Defend your own goal and shoot the yellow puck into your opponent's. <b>In online play you always defend the goal at the bottom of your view.</b></div>
+          </div>
+          <div class="howto-row">
+            <div class="howto-label blue">MOVE</div>
+            <div class="howto-body">
+              <div class="key-row"><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd></div>
+              <div class="howto-text">Fly your red or blue <b>UFO deflector</b> along its lane. In online play use A/D or the arrow keys on your own keyboard, or the <b>on-screen touch controls</b>.</div>
+            </div>
+          </div>
+          <div class="howto-row">
+            <div class="howto-label yellow">CHARGE &amp; BLAST</div>
+            <div class="howto-body">
+              <div class="key-row"><kbd class="kbd-yellow">SPACE</kbd></div>
+              <div class="howto-text">Hold to store energy — you move slower while charging. Release to fire a <b>gravity pulse</b> at a nearby puck. Longer charge = harder shot and longer reach.</div>
+            </div>
+          </div>
+          <div class="howto-row">
+            <div class="howto-label green">BUFFS</div>
+            <div class="howto-body">
+              <div class="buff-chips">
+                <span class="buff-chip fast"><i>F</i>FAST</span>
+                <span class="buff-chip tini"><i>T</i>TINI</span>
+                <span class="buff-chip big"><i>B</i>BIG</span>
+                <span class="buff-chip field"><i>O</i>FIELD</span>
+                <span class="buff-chip disarm"><i>X</i>DISARM</span>
+                <span class="buff-chip long"><i>L</i>LONG</span>
+                <span class="buff-chip slow"><i>S</i>SLOW</span>
+                <span class="buff-chip stick"><i>K</i>STICK</span>
+                <span class="buff-chip antidote"><i>A</i>ANTIDOTE</span>
+              </div>
+              <div class="howto-text">Collect a square with your UFO on your side, <b>or by hitting it with the puck</b> — the <b>last player to touch the puck</b> gets it, and the arc around the puck switches to that player's colour. You have <b>two buff slots</b>: <b>STORED</b> (one saved buff) and <b>USING</b> (one active effect) — you can hold one in each. <b>Click/tap the STORED row</b> or press <b>Q</b> to quick-activate it (it moves to USING and replaces any current USING buff). In Local 2P, Q = RED and E = BLUE (if one side uses a controller, the keyboard player can use Q or E for their own buff; controller quick-activate is Y). <b class="green">FAST (green):</b> faster for 20 s. <b class="purple">TINI (purple):</b> shrinks rival for 10 s. <b class="orange">BIG (orange):</b> bigger for 20 s. <b class="blue">FIELD (blue):</b> force field around your goal for 10 s. <b class="red">DISARM (red):</b> rival can't obtain buffs for 10 s. <b class="yellow">LONG (yellow):</b> rival's goal becomes <b>1.5× wider</b> for 10 s. <b class="pink">SLOW (pink):</b> rival moves at <b>half speed</b> for 10 s. <b class="stick">STICK (brown):</b> for 10 s the puck sticks anywhere on your UFO; press <b>SPACE / A / B / X / RT</b> to launch it forward. <b class="antidote">ANTIDOTE (teal):</b> for 15 s it blocks rival debuffs (<b>Tini</b>, <b>Slow</b>, <b>Disarm</b>, <b>Long</b>) and the <b>Fog</b> — it does <b>not</b> stop black bombs. Your UFO blinks when its active buff has less than <b>3 seconds</b> left. Shorter spawn delay = appears sooner: Fast 10 s, Tiny 20 s, Big 15 s, Field 30 s, Disarm 45 s, Long 35 s, Slow 30 s, Stick 60 s, Antidote 30 s. Waiting squares stay solid for <b>3 seconds</b>, blink for the <b>last 2 seconds</b>, then vanish. <b>Black bombs</b> (black squares with a white skull and red rim) appear on each side every <b>40 seconds</b> — touching one with <b>your own UFO</b> triggers a sudden explosion: a gray cloud clears over <b>2 seconds</b> to reveal your UFO <b>blackened</b>, then a <b>1-second buffer</b> follows before your opponent gets the round. The UFO returns to normal by the next round. <b>Fog</b> rolls over the rink every <b>50 seconds</b> for <b>5 seconds</b>, making the puck and UFOs harder to see — an active <b>Antidote</b> keeps the fog away from your view. Antidote does not defuse black bombs.</div>
+            </div>
+          </div>
+          <div class="howto-row">
+            <div class="howto-label blue">ONLINE POV</div>
+            <div class="howto-text">Host is <b class="red">RED</b>, joiner is <b class="blue">BLUE</b>. Each player's screen puts their own deflector and goal at the <b>bottom</b>, and the opponent at the top. Share the room link or 4-character room code.</div>
+          </div>
+          <div class="howto-row">
+            <div class="howto-label red">SOLO / LOCAL</div>
+            <div class="howto-text"><b>VS CPU:</b> pick <b class="green">EASY</b>, <b class="yellow">NORMAL</b> or <b class="orange">HARD</b>, <b>YOUR DEVICE</b> (keyboard or controller) and the match rules — <b>FIRST TO 3 / 5 / 7 / 10</b> (default 7) or <b>TIMED 1:00–5:00</b> (default 5:00) — then play BLUE at the bottom against a computer rival. The in-match <b>CONTROLS</b> panel and face-off hints automatically switch to the controls for your selected/linked device (keyboard or controller). <b>Online:</b> pick <b>YOUR DEVICE</b> on the Host or Join screen too (controllers need localhost/HTTPS; press a button on one, then REFRESH if needed). <b>Local 2P:</b> open the link screen to assign a keyboard or controller to Blue and one to Red (mix-and-match; press a button on a controller, then REFRESH if needed). Controllers: left stick/D-pad move, A/B/X or trigger charges/launches, Y quick-activates the Stored buff (LB also works). Keyboard layouts: RED A/D + SPACE + Q, BLUE ←/→ + R-SHIFT/ENTER + E.</div>
+          </div>
+          <div class="howto-row">
+            <div class="howto-label yellow">TOUCH</div>
+            <div class="howto-text">Touch auto-detects how you play. <b class="yellow">Slide:</b> drag anywhere to fly your UFO; press hard (hold, or press harder) to charge, then release to blast. <b>D-pad:</b> yellow <b class="yellow">◀ ▶</b> move and the red middle button charges. Local 2P shows two pads (red left, blue right). Tap <b>Ⅱ PAUSE</b> to pause.</div>
+          </div>
+          <div class="howto-foot">ESC / P PAUSE &nbsp;·&nbsp; M MUTE &nbsp;·&nbsp; F FULLSCREEN &nbsp;·&nbsp; V 2D/3D &nbsp;·&nbsp; TOUCH: USE THE ON-SCREEN BUTTONS</div>
+        </div>
+        <button class="btn btn-yellow btn-small" data-action="back" type="button"><span class="btn-text"><span class="btn-title">BACK</span></span><span class="btn-arrow">▶</span></button>
+      </div>
+    </section>
+
+    <!-- ============================================================= HOST -->
+    <section id="screen-host" class="screen hidden">
+      <div class="screen-inner host-inner">
+        <h2 class="screen-title">HOSTING ONLINE RINK</h2>
+        <div class="screen-sub" id="host-subtitle">OPENING A ROOM...</div>
+        <div class="panel host-panel">
+          <div class="accent-bar red"></div>
+          <div class="row-between">
+            <span class="micro">ROOM CODE</span>
+            <span class="micro" id="host-server-state">CONNECTING…</span>
+          </div>
+          <div class="room-code" id="host-code">····</div>
+          <div class="micro center">SHARE THIS LINK WITH YOUR CHALLENGER</div>
+          <div class="share-box">
+            <span id="host-link">Connecting to the room server…</span>
+          </div>
+          <div class="host-actions">
+            <button class="btn btn-compact btn-yellow" data-action="copy_link" id="btn-copy-link" type="button" disabled><span class="btn-text"><span class="btn-title">COPY LINK</span></span></button>
+            <button class="btn btn-compact btn-slate" data-action="copy_code" id="btn-copy-code" type="button" disabled><span class="btn-text"><span class="btn-title">COPY CODE</span></span></button>
+            <button class="btn btn-compact btn-slate" data-action="cancel_host" type="button"><span class="btn-text"><span class="btn-title">CANCEL</span></span></button>
+          </div>
+          <div class="host-settings">
+            <div class="host-setting-row">
+              <span class="micro">YOUR DEVICE</span>
+              <div class="seg-btns" id="host-device-btns"></div>
+            </div>
+            <div class="host-setting-row">
+              <span class="micro">HOST PICKS</span>
+              <div class="seg-btns">
+                <button class="seg-btn active" data-action="host_format" data-value="first" type="button">FIRST TO</button>
+                <button class="seg-btn" data-action="host_format" data-value="timed" type="button">TIMED</button>
+              </div>
+            </div>
+            <div class="host-setting-row" id="host-points-row">
+              <span class="micro">POINTS TO WIN</span>
+              <div class="seg-btns" id="host-points-btns">
+                <button class="seg-btn" data-action="host_points" data-value="3" type="button">3</button>
+                <button class="seg-btn" data-action="host_points" data-value="5" type="button">5</button>
+                <button class="seg-btn active" data-action="host_points" data-value="7" type="button">7</button>
+                <button class="seg-btn" data-action="host_points" data-value="10" type="button">10</button>
+              </div>
+            </div>
+            <div class="host-setting-row hidden" id="host-time-row">
+              <span class="micro">TIME LIMIT</span>
+              <div class="seg-btns" id="host-time-btns">
+                <button class="seg-btn" data-action="host_time" data-value="60" type="button">1:00</button>
+                <button class="seg-btn" data-action="host_time" data-value="120" type="button">2:00</button>
+                <button class="seg-btn" data-action="host_time" data-value="180" type="button">3:00</button>
+                <button class="seg-btn active" data-action="host_time" data-value="300" type="button">5:00</button>
+              </div>
+            </div>
+          </div>
+          <div class="device-hint" id="host-device-hint"></div>
+          <div class="divider"></div>
+          <div class="radar" aria-hidden="true"><i></i><i></i><span></span></div>
+          <div class="host-status" id="host-status">OPENING ROOM...</div>
+          <ol class="host-steps">
+            <li>Both devices join the same Wi-Fi / LAN (or share this server's URL).</li>
+            <li>Your challenger opens the link, or enters the room code on the Join screen.</li>
+            <li>You are RED, they are BLUE. Each player sees their own deflector at the bottom.</li>
+          </ol>
+          <div class="error-line hidden" id="host-error"></div>
+          <div class="panel-foot" id="host-foot">PRESS C TO COPY THE ROOM CODE &nbsp;·&nbsp; ESC TO CANCEL</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================= JOIN -->
+    <section id="screen-join" class="screen hidden">
+      <div class="screen-inner join-inner">
+        <h2 class="screen-title">JOIN ONLINE GAME</h2>
+        <div class="screen-sub">ENTER THE ROOM CODE FROM YOUR HOST</div>
+        <form class="panel join-panel" id="join-form" autocomplete="off" novalidate>
+          <div class="accent-bar blue"></div>
+          <label class="micro" for="join-code">ROOM CODE</label>
+          <input id="join-code" class="code-input" type="text" inputmode="text" maxlength="4" placeholder="ABCD"
+                 spellcheck="false" autocapitalize="characters" autocomplete="off" aria-describedby="join-hint">
+          <div class="join-hint" id="join-hint">Open the host's shared link, or type the 4-character code shown in their lobby.</div>
+          <div class="device-choice-row join-device-row">
+            <span class="micro">YOUR DEVICE</span>
+            <div class="seg-btns" id="join-device-btns"></div>
+          </div>
+          <div class="device-hint" id="join-device-hint"></div>
+          <div class="error-line hidden" id="join-error"></div>
+          <div class="join-actions">
+            <button type="submit" class="btn btn-compact btn-blue" id="join-submit"><span class="btn-text"><span class="btn-title">JOIN ROOM</span></span><span class="btn-arrow">▶</span></button>
+            <button type="button" class="btn btn-compact btn-slate" data-action="back"><span class="btn-text"><span class="btn-title">BACK</span></span></button>
+          </div>
+          <div class="server-note" id="join-server-note">ROOM SERVER: SAME ADDRESS AS THIS PAGE</div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ======================================================= CONNECTING -->
+    <section id="screen-connecting" class="screen hidden">
+      <div class="screen-inner">
+        <div class="panel connecting-panel">
+          <div class="accent-bar blue"></div>
+          <h2 class="modal-title glow-blue">JOINING ROOM</h2>
+          <div class="connecting-code" id="connecting-code">ABCD</div>
+          <div class="spinner" aria-hidden="true"></div>
+          <div class="micro" id="connecting-status">WAITING FOR THE HOST TO ANSWER...</div>
+          <button class="btn btn-compact btn-blue" data-action="cancel_connect" type="button"><span class="btn-text"><span class="btn-title">CANCEL</span></span><span class="btn-arrow">▶</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================== MODALS -->
+    <div id="modal-pause" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card modal-small red-yellow">
+        <div class="accent-bar yellow"></div>
+        <h2 class="modal-title glow-yellow" id="pause-title">PAUSED</h2>
+        <div class="modal-sub">MATCH FROZEN &nbsp;·&nbsp; BOTH PLAYERS SEE THIS</div>
+        <div class="divider"></div>
+        <div class="modal-actions">
+          <button class="btn btn-compact btn-yellow" data-action="resume" id="btn-resume" type="button"><span class="btn-text"><span class="btn-title">RESUME</span><span class="btn-sub">ESC / ENTER</span></span><span class="btn-arrow">▶</span></button>
+          <button class="btn btn-compact btn-slate" data-action="leave" type="button"><span class="btn-text"><span class="btn-title">LEAVE MATCH</span><span class="btn-sub">END SESSION</span></span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-over" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="over-title">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card" id="over-card">
+        <div class="accent-bar"></div>
+        <h2 class="modal-title" id="over-title">RED WINS</h2>
+        <div class="modal-sub" id="over-sub">FIRST TO 7 &nbsp;·&nbsp; MATCH COMPLETE</div>
+        <div class="divider"></div>
+        <div class="micro center">FINAL SCORE</div>
+        <div class="final-score"><span id="over-score-0">0</span><em>–</em><span id="over-score-1">0</span></div>
+        <div class="modal-actions">
+          <button class="btn btn-compact btn-over" data-action="rematch" id="btn-rematch" type="button"><span class="btn-text"><span class="btn-title">REMATCH</span><span class="btn-sub" id="rematch-sub">PRESS ENTER</span></span><span class="btn-arrow">▶</span></button>
+          <button class="btn btn-compact btn-slate" data-action="leave" id="btn-over-leave" type="button"><span class="btn-text"><span class="btn-title">MAIN MENU</span><span class="btn-sub">PRESS ESC</span></span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-notice" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="notice-title">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card modal-small red-accent">
+        <div class="accent-bar red"></div>
+        <h2 class="modal-title glow-red" id="notice-title">CONNECTION LOST</h2>
+        <div class="modal-sub">THE MATCH HAS ENDED</div>
+        <div class="divider"></div>
+        <div class="notice-msg" id="notice-msg">Opponent disconnected.</div>
+        <button class="btn btn-compact btn-yellow modal-single" data-action="leave" id="btn-notice-leave" type="button"><span class="btn-text"><span class="btn-title">MAIN MENU</span><span class="btn-sub">PRESS ENTER</span></span><span class="btn-arrow">▶</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================== TOUCH CONTROLS -->
+  <div id="touch-controls" class="touch-controls hidden" aria-hidden="true">
+    <button class="touch-pause" data-action="pause_toggle" type="button" aria-label="Pause match">Ⅱ PAUSE</button>
+    <button class="touch-mute" data-action="mute" type="button" aria-label="Toggle sound">SOUND ON</button>
+    <div class="touch-mode-hint" id="touch-mode-hint">SLIDE TO MOVE · PRESS HARD (HOLD) TO CHARGE · OR USE THE PAD</div>
+    <div class="dpad" data-team="0" data-cluster="0">
+      <button class="tbtn tmove tyellow" data-team="0" data-key="left" type="button" aria-label="Move left">◀</button>
+      <button class="tbtn tcharge tred" data-team="0" data-key="charge" type="button" aria-label="Red charge button (hold, then release)"><span>CHARGE</span></button>
+      <button class="tbtn tmove tyellow" data-team="0" data-key="right" type="button" aria-label="Move right">▶</button>
+    </div>
+    <div class="dpad" data-team="1" data-cluster="1">
+      <button class="tbtn tmove tyellow" data-team="1" data-key="left" type="button" aria-label="Move left">◀</button>
+      <button class="tbtn tcharge tred" data-team="1" data-key="charge" type="button" aria-label="Red charge button (hold, then release)"><span>CHARGE</span></button>
+      <button class="tbtn tmove tyellow" data-team="1" data-key="right" type="button" aria-label="Move right">▶</button>
+    </div>
+  </div>
+
+  <button id="render-mode-btn" class="mute-btn render-mode-btn" data-action="render_mode" type="button" aria-label="Toggle 2D or 3D view" aria-pressed="false">2D VIEW</button>
+  <button id="fullscreen-btn" class="mute-btn fullscreen-btn" data-action="fullscreen" type="button" aria-label="Toggle fullscreen">⛶ FULLSCREEN</button>
+  <button id="mute-btn" class="mute-btn" data-action="mute" type="button" aria-label="Toggle sound">SOUND ON</button>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <div id="rotate-hint">↻ Rotate to landscape for the best rink view</div>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
