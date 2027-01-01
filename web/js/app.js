@@ -2000,9 +2000,8 @@ class App {
   }
 
   // -------------------------------------------------------------- quick start
-  // First-match gating: show the tutorial once, then remember in localStorage.
+  // Quick-start tutorial: shown at the start of every match.
   maybeShowQuickStart() {
-    if (this.quickStartDone) return;
     this.showQuickStart();
   }
 
