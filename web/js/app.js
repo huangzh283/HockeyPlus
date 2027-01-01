@@ -2014,6 +2014,9 @@ class App {
     this.setHeldClear();
     this.blurActive();
     this.updateTouchVisibility();
+    // Pause the underlying match so the tutorial can be read without the game
+    // progressing behind the modal.
+    if (this.engine) this.engine.setPaused(true);
   }
 
   renderQuickStartStep() {
@@ -2058,6 +2061,8 @@ class App {
     this.setHeldClear();
     this.blurActive();
     this.updateTouchVisibility();
+    // Resume the match once the tutorial is done.
+    if (this.engine) this.engine.setPaused(false);
   }
 
   // -------------------------------------------------------------- gameplay
